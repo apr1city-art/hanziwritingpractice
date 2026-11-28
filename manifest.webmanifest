@@ -1,0 +1,9 @@
+{
+  "name": "漢字ノート - 中国語書き取り練習",
+  "short_name": "漢字ノート",
+  "lang": "ja",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#f6f7f3"
+}
