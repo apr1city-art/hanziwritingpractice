@@ -217,19 +217,11 @@ function practiceScreen(state, availableSets) {
   const answeredCurrent = session.answers.length > 0 &&
     session.answers.length > session.currentIndex;
   const characters = Array.from(question.hanzi);
-  const fourGrid = characters.length >= 3 && characters.length <= 4;
-  const gridCellCount = fourGrid ? 4 : characters.length;
-  const gridColumns = fourGrid ? 2 : characters.length;
+  const gridColumns = characters.length;
   const writingAreaClass = characters.length === 1
     ? "single-writing-area"
-    : fourGrid
-      ? "four-writing-area"
-      : "multi-writing-area";
-  const gridClass = characters.length === 1
-    ? "single-character"
-    : fourGrid
-      ? "four-character-grid"
-      : "multi-character";
+    : "multi-writing-area";
+  const gridClass = characters.length === 1 ? "single-character" : "multi-character";
   const resultMarkup = answeredCurrent && answer
     ? `
       <div class="result-panel" aria-live="polite">
@@ -262,10 +254,7 @@ function practiceScreen(state, availableSets) {
         <div
           class="character-quiz-grid ${gridClass}"
         >
-          ${Array.from({ length: gridCellCount }, (_, index) => {
-            if (index >= characters.length) {
-              return '<article class="character-quiz-cell empty-character-cell" aria-hidden="true"></article>';
-            }
+          ${characters.map((character, index) => {
             if (answeredCurrent) {
               const result = answer.characterResults[index];
               return `
@@ -298,14 +287,17 @@ function practiceScreen(state, availableSets) {
       </div>
       ${answeredCurrent ? "" : `
         <div
-          class="hint-controls ${characters.length === 1 ? "single-hint-controls" : fourGrid ? "four-hint-controls" : "multi-hint-controls"}"
+          class="hint-controls ${characters.length === 1 ? "single-hint-controls" : "multi-hint-controls"}"
           style="--character-count: ${gridColumns}"
         >
           ${characters.map((_, index) => `
             <button class="hint-button" data-action="hint" data-cell-index="${index}">ヒント</button>
           `).join("")}
         </div>
-        <div class="skip-action-row ${characters.length === 1 ? "single-skip-action-row" : "multi-skip-action-row"}">
+        <div
+          class="skip-action-row ${characters.length === 1 ? "single-skip-action-row" : "multi-skip-action-row"}"
+          style="--character-count: ${gridColumns}"
+        >
           <button class="skip-action" data-action="skip" aria-label="この問題をスキップ">スキップ</button>
         </div>
       `}
