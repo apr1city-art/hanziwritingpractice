@@ -217,6 +217,19 @@ function practiceScreen(state, availableSets) {
   const answeredCurrent = session.answers.length > 0 &&
     session.answers.length > session.currentIndex;
   const characters = Array.from(question.hanzi);
+  const fourGrid = characters.length >= 3 && characters.length <= 4;
+  const gridCellCount = fourGrid ? 4 : characters.length;
+  const gridColumns = fourGrid ? 2 : characters.length;
+  const writingAreaClass = characters.length === 1
+    ? "single-writing-area"
+    : fourGrid
+      ? "four-writing-area"
+      : "multi-writing-area";
+  const gridClass = characters.length === 1
+    ? "single-character"
+    : fourGrid
+      ? "four-character-grid"
+      : "multi-character";
   const resultMarkup = answeredCurrent && answer
     ? `
       <div class="result-panel" aria-live="polite">
@@ -243,25 +256,31 @@ function practiceScreen(state, availableSets) {
         </p>
       `}
       <div
-        class="writing-area ${characters.length === 1 ? "single-writing-area" : "multi-writing-area"}"
-        style="--character-count: ${characters.length}"
+        class="writing-area ${writingAreaClass}"
+        style="--character-count: ${gridColumns}"
       >
         <div
-          class="character-quiz-grid ${characters.length === 1 ? "single-character" : "multi-character"}"
+          class="character-quiz-grid ${gridClass}"
         >
-          ${answeredCurrent
-            ? answer.characterResults.map((result) => `
+          ${Array.from({ length: gridCellCount }, (_, index) => {
+            if (index >= characters.length) {
+              return '<article class="character-quiz-cell empty-character-cell" aria-hidden="true"></article>';
+            }
+            if (answeredCurrent) {
+              const result = answer.characterResults[index];
+              return `
                 <article class="character-quiz-cell completed-cell">
                   <div class="completed-character">${escapeHtml(result.character)}</div>
                 </article>
-              `).join("")
-            : characters.map((character, index) => `
-                <article class="character-quiz-cell">
-                  <div id="hanzi-cell-${index}" class="hanzi-writer-target" aria-label="手書き枠"></div>
-                  <p id="cell-status-${index}" class="cell-status" role="status" hidden></p>
-                </article>
-              `).join("")
-          }
+              `;
+            }
+            return `
+              <article class="character-quiz-cell">
+                <div id="hanzi-cell-${index}" class="hanzi-writer-target" aria-label="手書き枠"></div>
+                <p id="cell-status-${index}" class="cell-status" role="status" hidden></p>
+              </article>
+            `;
+          }).join("")}
         </div>
         ${answeredCurrent ? "" : `
           <button
@@ -279,8 +298,8 @@ function practiceScreen(state, availableSets) {
       </div>
       ${answeredCurrent ? "" : `
         <div
-          class="hint-controls ${characters.length === 1 ? "single-hint-controls" : "multi-hint-controls"}"
-          style="--character-count: ${characters.length}"
+          class="hint-controls ${characters.length === 1 ? "single-hint-controls" : fourGrid ? "four-hint-controls" : "multi-hint-controls"}"
+          style="--character-count: ${gridColumns}"
         >
           ${characters.map((_, index) => `
             <button class="hint-button" data-action="hint" data-cell-index="${index}">ヒント</button>

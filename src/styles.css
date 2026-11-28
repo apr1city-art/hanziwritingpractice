@@ -517,6 +517,11 @@ button {
   width: min(100%, 620px);
 }
 
+.four-writing-area {
+  width: min(100%, 620px);
+  aspect-ratio: 1;
+}
+
 .character-quiz-grid {
   display: grid;
   width: 100%;
@@ -525,6 +530,11 @@ button {
   grid-template-rows: minmax(0, 1fr);
   gap: 0;
   padding: 0;
+}
+
+.four-character-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
 .character-quiz-cell {
@@ -538,8 +548,16 @@ button {
   text-align: center;
 }
 
-.character-quiz-cell + .character-quiz-cell {
+.character-quiz-grid:not(.four-character-grid) .character-quiz-cell + .character-quiz-cell {
   border-left: 1px solid var(--line);
+}
+
+.four-character-grid .character-quiz-cell:nth-child(2n) {
+  border-left: 1px solid var(--line);
+}
+
+.four-character-grid .character-quiz-cell:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
 }
 
 .cell-status {
@@ -618,6 +636,10 @@ button {
   width: min(100%, 620px);
 }
 
+.four-hint-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .skip-action-row {
   display: flex;
   justify-content: flex-end;
@@ -640,7 +662,7 @@ button {
 
 .hanzi-writer-target {
   position: relative;
-  width: 260px;
+  width: min(260px, calc(100% - 48px));
   max-width: 100%;
   margin: 0 auto;
   aspect-ratio: 1;
