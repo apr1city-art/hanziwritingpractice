@@ -1,4 +1,5 @@
 const IMPORTED_SETS_KEY = "hanzi-notebook-imported-sets-v1";
+const HIDDEN_SET_IDS_KEY = "hanzi-notebook-hidden-set-ids-v1";
 
 function isValidImportedSet(set) {
   return set &&
@@ -37,4 +38,29 @@ export function saveImportedSet(set) {
   const updatedSets = [...importedSets, set];
   localStorage.setItem(IMPORTED_SETS_KEY, JSON.stringify(updatedSets));
   return updatedSets;
+}
+
+export function removeImportedSet(setId) {
+  const updatedSets = loadImportedSets().filter((set) => set.id !== setId);
+  localStorage.setItem(IMPORTED_SETS_KEY, JSON.stringify(updatedSets));
+  return updatedSets;
+}
+
+export function loadHiddenSetIds() {
+  const raw = localStorage.getItem(HIDDEN_SET_IDS_KEY);
+  if (!raw) return [];
+
+  const setIds = JSON.parse(raw);
+  if (!Array.isArray(setIds) || !setIds.every((setId) => typeof setId === "string")) {
+    throw new Error("非表示の問題セットデータが正しくありません。");
+  }
+
+  return setIds;
+}
+
+export function saveHiddenSetIds(setIds) {
+  if (!Array.isArray(setIds) || !setIds.every((setId) => typeof setId === "string")) {
+    throw new Error("問題セットの削除情報が正しくありません。");
+  }
+  localStorage.setItem(HIDDEN_SET_IDS_KEY, JSON.stringify(setIds));
 }

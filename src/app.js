@@ -1,7 +1,13 @@
 import { sets } from "./data/sets.js";
 import { createHanziQuizCell, loadCharacterData } from "./recognition/hanzi-writer.js";
 import { createSession, initialState, reducer } from "./state.js";
-import { loadImportedSets, saveImportedSet } from "./storage/imported-sets.js";
+import {
+  loadHiddenSetIds,
+  loadImportedSets,
+  removeImportedSet,
+  saveHiddenSetIds,
+  saveImportedSet,
+} from "./storage/imported-sets.js";
 import { loadProgress, loadSettings, recordSession, saveSettings } from "./storage/settings.js";
 
 const COMPLETION_TOAST_DURATION = 800;
@@ -48,7 +54,7 @@ function currentQuestion(state) {
   return state.session?.questions[state.session.currentIndex];
 }
 
-function homeScreen(availableSets, importFeedback) {
+function homeScreen(availableSets, importFeedback, confirmDeleteSet, deleteError) {
   const progress = loadProgress();
   return `
     <section class="screen">
@@ -74,23 +80,51 @@ function homeScreen(availableSets, importFeedback) {
         ${availableSets.map((set) => {
           const stats = progress[set.id];
           return `
-            <button class="set-card" data-action="select-set" data-set-id="${escapeHtml(set.id)}">
-              <span class="card-mark" aria-hidden="true">${escapeHtml(set.icon ?? "文")}</span>
-              <span class="set-card-content">
-                <strong>${escapeHtml(set.title)}</strong>
-                ${set.description ? `<span>${escapeHtml(set.description)}</span>` : ""}
-                <span class="card-meta">
-                  ${set.words.length}語
-                  <span>${stats
-                    ? `${stats.sessions}回練習 · 記録 ${stats.trackedSessions ?? 0}回分：ミス ${stats.totalMistakes ?? 0}回・ヒント ${stats.hints ?? 0}回`
-                    : "未学習"}</span>
+            <article class="set-card">
+              <button class="set-card-main" data-action="select-set" data-set-id="${escapeHtml(set.id)}">
+                <span class="card-mark" aria-hidden="true">${escapeHtml(set.icon ?? "文")}</span>
+                <span class="set-card-content">
+                  <strong>${escapeHtml(set.title)}</strong>
+                  ${set.description ? `<span>${escapeHtml(set.description)}</span>` : ""}
+                  <span class="card-meta">
+                    ${set.words.length}語
+                    <span>${stats
+                      ? `${stats.sessions}回練習 · 記録 ${stats.trackedSessions ?? 0}回分：ミス ${stats.totalMistakes ?? 0}回・ヒント ${stats.hints ?? 0}回`
+                      : "未学習"}</span>
+                  </span>
                 </span>
-              </span>
-              <span class="card-arrow" aria-hidden="true">›</span>
-            </button>
+                <span class="card-arrow" aria-hidden="true">›</span>
+              </button>
+              <button
+                class="delete-set-button"
+                data-action="request-delete"
+                data-set-id="${escapeHtml(set.id)}"
+                aria-label="「${escapeHtml(set.title)}」を削除"
+                title="「${escapeHtml(set.title)}」を削除"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M6 6 18 18M18 6 6 18" />
+                </svg>
+              </button>
+            </article>
           `;
         }).join("")}
       </div>
+      ${confirmDeleteSet
+        ? `
+          <div class="delete-modal-backdrop">
+            <section class="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" tabindex="-1">
+              <h2 id="delete-modal-title">この問題セットを削除しますか？</h2>
+              <p>「${escapeHtml(confirmDeleteSet.title)}」</p>
+              ${deleteError ? `<p class="form-error" role="alert">${escapeHtml(deleteError)}</p>` : ""}
+              <div class="delete-modal-actions">
+                <button class="secondary-button delete-cancel-button" data-action="cancel-delete">キャンセル</button>
+                <button class="primary-button danger-button" data-action="confirm-delete">削除する</button>
+              </div>
+            </section>
+          </div>
+        `
+        : ""}
       <p class="privacy-note">筆画の照合はこのブラウザー内で行います。漢字データは必要時に読み込みます。</p>
     </section>
   `;
@@ -171,15 +205,6 @@ function practiceScreen(state, availableSets) {
     ? `
       <div class="result-panel" aria-live="polite">
         <div class="result-title">練習完了</div>
-        <div>ミス：${answer.totalMistakes}回 / ${answer.totalStrokes}画</div>
-        <div>ヒント：${answer.hintCount}回</div>
-        <ul class="character-results">
-          ${answer.characterResults.map((result) => `
-            <li>${escapeHtml(result.character)}：${result.totalMistakes}ミス / ${result.strokeCount}画
-              · ヒント ${result.hintCount}回
-            </li>
-          `).join("")}
-        </ul>
       </div>
     `
     : "";
@@ -196,44 +221,62 @@ function practiceScreen(state, availableSets) {
         <h1 class="prompt-meaning">${escapeHtml(question.meaning)}</h1>
         <p class="prompt-pinyin">${escapeHtml(question.pinyin)}</p>
       </header>
-      ${answeredCurrent ? "" : `
+        ${answeredCurrent ? "" : `
         <p id="quiz-load-status" class="quiz-load-status" role="status">
           ${state.quizError ? escapeHtml(state.quizError) : "漢字データを読み込んでいます…"}
         </p>
       `}
-      <div class="writing-area ${characters.length === 1 ? "single-writing-area" : "multi-writing-area"}">
+      <div
+        class="writing-area ${characters.length === 1 ? "single-writing-area" : "multi-writing-area"}"
+        style="--character-count: ${characters.length}"
+      >
         <div
           class="character-quiz-grid ${characters.length === 1 ? "single-character" : "multi-character"}"
-          style="--character-count: ${characters.length}"
         >
           ${answeredCurrent
-            ? answer.characterResults.map((result, index) => `
+            ? answer.characterResults.map((result) => `
                 <article class="character-quiz-cell completed-cell">
-                  <span class="cell-index">${index + 1}文字目</span>
                   <div class="completed-character">${escapeHtml(result.character)}</div>
-                  <p>${result.totalMistakes}ミス / ${result.strokeCount}画</p>
                 </article>
               `).join("")
             : characters.map((character, index) => `
                 <article class="character-quiz-cell">
-                  <span class="cell-index">${index + 1}文字目</span>
-                  <div id="hanzi-cell-${index}" class="hanzi-writer-target" aria-label="${index + 1}文字目の手書き枠"></div>
-                  <p id="cell-status-${index}" class="cell-status">準備中…</p>
-                  <p id="cell-mistakes-${index}" class="cell-mistakes">ミス 0回</p>
-                  <p id="cell-hints-${index}" class="cell-hints">ヒント 0回</p>
-                  <button class="hint-button" data-action="hint" data-cell-index="${index}">次の一画ヒント</button>
+                  <div id="hanzi-cell-${index}" class="hanzi-writer-target" aria-label="手書き枠"></div>
+                  <p id="cell-status-${index}" class="cell-status" role="status" hidden></p>
                 </article>
               `).join("")
           }
         </div>
+        ${answeredCurrent ? "" : `
+          <button
+            class="erase-button"
+            data-action="clear"
+            aria-label="手書きを消して最初からやり直す"
+            title="消しゴム"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m3.7 14.3 9.9-9.9a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8l-7.5 7.5H7.5l-3.8-3.6a2 2 0 0 1 0-2.8Z" />
+              <path d="m8 18 7-7" />
+            </svg>
+          </button>
+        `}
       </div>
-      <div class="canvas-actions">
-        ${answeredCurrent ? "" : `<button class="secondary-button" data-action="clear">最初からやり直す</button>`}
-        ${answeredCurrent
-          ? `<button class="primary-button" data-action="next">${session.currentIndex + 1 === session.questions.length ? "復習へ" : "次へ"}</button>`
-          : ""
-        }
-      </div>
+      ${answeredCurrent ? "" : `
+        <div
+          class="hint-controls ${characters.length === 1 ? "single-hint-controls" : "multi-hint-controls"}"
+          style="--character-count: ${characters.length}"
+        >
+          ${characters.map((_, index) => `
+            <button class="hint-button" data-action="hint" data-cell-index="${index}">ヒント</button>
+          `).join("")}
+        </div>
+        <div class="skip-action-row ${characters.length === 1 ? "single-skip-action-row" : "multi-skip-action-row"}">
+          <button class="skip-action" data-action="skip" aria-label="この問題をスキップ">スキップ</button>
+        </div>
+      `}
+      ${answeredCurrent
+        ? `<div class="canvas-actions"><button class="primary-button" data-action="next">${session.currentIndex + 1 === session.questions.length ? "復習へ" : "次へ"}</button></div>`
+        : ""}
       ${resultMarkup}
     </section>
   `;
@@ -276,7 +319,15 @@ function reviewScreen(state) {
   `;
 }
 
-function screenMarkup(state, availableSets, importFeedback, pendingImportWords, importFormError) {
+function screenMarkup(
+  state,
+  availableSets,
+  importFeedback,
+  pendingImportWords,
+  importFormError,
+  confirmDeleteSet,
+  deleteError,
+) {
   switch (state.screen) {
     case "import":
       return importScreen(pendingImportWords, importFormError);
@@ -287,7 +338,7 @@ function screenMarkup(state, availableSets, importFeedback, pendingImportWords, 
     case "review":
       return reviewScreen(state);
     default:
-      return homeScreen(availableSets, importFeedback);
+      return homeScreen(availableSets, importFeedback, confirmDeleteSet, deleteError);
   }
 }
 
@@ -295,17 +346,27 @@ export function startApp(root) {
   if (!root) throw new Error("アプリの表示先 #app が見つかりません。");
 
   let importedSets = [];
+  let hiddenSetIds = new Set();
   let importFeedback = null;
   let pendingImportWords = null;
   let importFormError = null;
+  let confirmDeleteSet = null;
+  let deleteError = null;
+  const setLoadErrors = [];
   try {
     importedSets = loadImportedSets();
   } catch (error) {
     console.error("保存済みの問題セットを読み込めませんでした", error);
-    importFeedback = {
-      type: "error",
-      message: `保存済みの問題セットを読み込めませんでした: ${error.message}`,
-    };
+    setLoadErrors.push(`保存済みの問題セットを読み込めませんでした: ${error.message}`);
+  }
+  try {
+    hiddenSetIds = new Set(loadHiddenSetIds());
+  } catch (error) {
+    console.error("削除済みの問題セット情報を読み込めませんでした", error);
+    setLoadErrors.push(`削除済みの問題セット情報を読み込めませんでした: ${error.message}`);
+  }
+  if (setLoadErrors.length > 0) {
+    importFeedback = { type: "error", message: setLoadErrors.join(" ") };
   }
 
   let state = {
@@ -317,7 +378,7 @@ export function startApp(root) {
   let quizRenderId = 0;
 
   function getAvailableSets() {
-    return [...sets, ...importedSets];
+    return [...sets, ...importedSets].filter((set) => !hiddenSetIds.has(set.id));
   }
 
   function hasCurrentAnswer() {
@@ -343,7 +404,12 @@ export function startApp(root) {
       importFeedback,
       pendingImportWords,
       importFormError,
+      confirmDeleteSet,
+      deleteError,
     );
+    if (confirmDeleteSet) {
+      root.querySelector(".delete-cancel-button")?.focus({ preventScroll: true });
+    }
     if (shouldMountQuiz) mountQuiz(currentQuestion(state), renderId);
   }
 
@@ -369,27 +435,16 @@ export function startApp(root) {
       const mountedCells = characters.map((character, index) => {
         const target = root.querySelector(`#hanzi-cell-${index}`);
         const cellStatus = root.querySelector(`#cell-status-${index}`);
-        const cellMistakes = root.querySelector(`#cell-mistakes-${index}`);
-        const cellHints = root.querySelector(`#cell-hints-${index}`);
         const hintButton = root.querySelector(`[data-cell-index="${index}"]`);
 
-        if (!target || !cellStatus || !cellMistakes || !cellHints || !hintButton) {
+        if (!target || !cellStatus || !hintButton) {
           throw new Error(`書き取り枠を作成できませんでした (${index + 1})`);
         }
 
-        cellStatus.textContent = "書き始めてください";
-
         return createHanziQuizCell(target, character, characterData[index], {
-          onMistake(data) {
-            if (renderId !== quizRenderId) return;
-            cellMistakes.textContent =
-              `ミス ${data.totalMistakes}回（この画 ${data.mistakesOnStroke}回）`;
-          },
           onCorrectStroke(data) {
             if (renderId !== quizRenderId) return;
             currentStrokeIndices[index] = data.strokeNum + 1;
-            cellStatus.textContent =
-              `${data.strokesRemaining}画 残り · ミス ${data.totalMistakes}回`;
           },
           onComplete(summary) {
             if (renderId !== quizRenderId || completedResults[index]) return;
@@ -400,8 +455,6 @@ export function startApp(root) {
               strokeCount: characterData[index].strokes.length,
               hintCount: hintCounts[index],
             };
-            cellStatus.textContent = "この文字は完了";
-            cellMistakes.textContent = `合計ミス ${summary.totalMistakes}回`;
             hintButton.disabled = true;
 
             const completedCount = completedResults.filter(Boolean).length;
@@ -431,8 +484,6 @@ export function startApp(root) {
                   dispatch({ type: "NEXT_QUESTION" });
                 }
               }, COMPLETION_TOAST_DURATION);
-            } else if (status) {
-              status.textContent = `${completedCount} / ${characters.length}文字 完了`;
             }
           },
         });
@@ -459,12 +510,13 @@ export function startApp(root) {
           await writer.highlightStroke(strokeIndex);
           if (renderId !== quizRenderId) return;
           hintCounts[index] += 1;
-          const cellHints = root.querySelector(`#cell-hints-${index}`);
-          if (cellHints) cellHints.textContent = `ヒント ${hintCounts[index]}回`;
         } catch (error) {
           console.error("次の画のヒントを表示できませんでした", error);
           const cellStatus = root.querySelector(`#cell-status-${index}`);
-          if (cellStatus) cellStatus.textContent = "ヒントを表示できませんでした。もう一度お試しください。";
+          if (cellStatus) {
+            cellStatus.hidden = false;
+            cellStatus.textContent = "ヒントを表示できませんでした。もう一度お試しください。";
+          }
         } finally {
           hintPending[index] = false;
           if (renderId === quizRenderId) {
@@ -572,6 +624,41 @@ export function startApp(root) {
     if (errorElement) errorElement.textContent = importFormError;
   }
 
+  function closeDeleteDialog() {
+    const setId = confirmDeleteSet?.id;
+    confirmDeleteSet = null;
+    deleteError = null;
+    render();
+    const deleteButton = [...root.querySelectorAll('[data-action="request-delete"]')]
+      .find((button) => button.dataset.setId === setId);
+    deleteButton?.focus({ preventScroll: true });
+  }
+
+  function deleteConfirmedSet() {
+    if (!confirmDeleteSet) return;
+
+    try {
+      if (sets.some((set) => set.id === confirmDeleteSet.id)) {
+        const updatedIds = new Set(hiddenSetIds);
+        updatedIds.add(confirmDeleteSet.id);
+        saveHiddenSetIds([...updatedIds]);
+        hiddenSetIds = updatedIds;
+      } else {
+        importedSets = removeImportedSet(confirmDeleteSet.id);
+      }
+
+      importFeedback = {
+        type: "success",
+        message: `「${confirmDeleteSet.title}」を削除しました。`,
+      };
+      confirmDeleteSet = null;
+      deleteError = null;
+    } catch (error) {
+      deleteError = `削除できませんでした: ${error.message}`;
+    }
+    render();
+  }
+
   root.addEventListener("change", async (event) => {
     if (event.target.id === "import-file") {
       const input = event.target;
@@ -607,7 +694,19 @@ export function startApp(root) {
     saveImportForm();
   });
 
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && confirmDeleteSet) {
+      event.preventDefault();
+      closeDeleteDialog();
+    }
+  });
+
   root.addEventListener("click", async (event) => {
+    if (confirmDeleteSet && event.target.classList.contains("delete-modal-backdrop")) {
+      closeDeleteDialog();
+      return;
+    }
+
     const button = event.target.closest("[data-action]");
     if (!button || button.disabled) return;
 
@@ -626,6 +725,21 @@ export function startApp(root) {
         importFormError = null;
         state = { ...state, screen: "home" };
         render();
+        break;
+      case "request-delete": {
+        const set = getAvailableSets().find((item) => item.id === button.dataset.setId);
+        if (set) {
+          confirmDeleteSet = { id: set.id, title: set.title };
+          deleteError = null;
+          render();
+        }
+        break;
+      }
+      case "cancel-delete":
+        closeDeleteDialog();
+        break;
+      case "confirm-delete":
+        deleteConfirmedSet();
         break;
       case "finish":
         showReview();
@@ -647,6 +761,13 @@ export function startApp(root) {
         if (Number.isInteger(cellIndex)) await quizHintHandlers[cellIndex]?.();
         break;
       }
+      case "skip":
+        if (state.session.currentIndex + 1 >= state.session.questions.length) {
+          showReview();
+        } else {
+          dispatch({ type: "NEXT_QUESTION" });
+        }
+        break;
       case "next":
         if (state.session.currentIndex + 1 >= state.session.questions.length) {
           showReview();

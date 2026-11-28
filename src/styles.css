@@ -89,15 +89,13 @@ button {
 
 .set-card {
   display: grid;
-  grid-template-columns: 52px 1fr 20px;
+  grid-template-columns: minmax(0, 1fr) 40px;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
   flex: 0 0 min(82vw, 360px);
   min-width: 0;
   min-height: 116px;
-  padding: 18px;
-  text-align: left;
-  color: var(--ink);
+  padding: 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -105,8 +103,48 @@ button {
   scroll-snap-align: start;
 }
 
-.set-card:active {
+.set-card-main {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+
+.set-card-main:active {
   transform: scale(0.99);
+}
+
+.delete-set-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+}
+
+.delete-set-button:hover,
+.delete-set-button:focus-visible {
+  color: #a22d2d;
+  background: #fff0ef;
+}
+
+.delete-set-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
 }
 
 .card-mark {
@@ -123,6 +161,7 @@ button {
 .set-card-content {
   display: grid;
   gap: 6px;
+  min-width: 0;
 }
 
 .set-card-content > span:not(.card-meta) {
@@ -195,6 +234,50 @@ button {
   margin: -14px 0 0;
   color: var(--muted);
   font-size: 0.84rem;
+}
+
+.delete-modal-backdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #18251fcc;
+}
+
+.delete-modal {
+  width: min(100%, 420px);
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 16px 48px #101a1640;
+}
+
+.delete-modal h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.delete-modal p {
+  margin: 12px 0 0;
+}
+
+.delete-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.danger-button {
+  background: #a93636;
+  border-color: #a93636;
+}
+
+.danger-button:active {
+  background: #852727;
 }
 
 .privacy-note {
@@ -392,7 +475,9 @@ button {
 }
 
 .writing-area {
+  position: relative;
   width: min(100%, 820px);
+  aspect-ratio: var(--character-count) / 1;
   margin: 0 auto;
   overflow: hidden;
   background: white;
@@ -411,14 +496,21 @@ button {
 
 .character-quiz-grid {
   display: grid;
+  width: 100%;
+  height: 100%;
   grid-template-columns: repeat(var(--character-count), minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 0;
   padding: 0;
 }
 
 .character-quiz-cell {
+  position: relative;
+  display: grid;
+  min-height: 0;
   min-width: 0;
-  padding: 10px;
+  place-items: center;
+  padding: 0;
   background: transparent;
   text-align: center;
 }
@@ -427,39 +519,20 @@ button {
   border-left: 1px solid var(--line);
 }
 
-.multi-character .character-quiz-cell {
-  padding-right: 0;
-  padding-left: 0;
-}
-
-.multi-character .hanzi-writer-target {
-  width: 100%;
-}
-
-.cell-index,
-.cell-status,
-.cell-mistakes,
-.cell-hints {
+.cell-status {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  left: 4px;
   color: var(--muted);
   font-size: 0.84rem;
-}
-
-.cell-index {
-  display: block;
-  margin-bottom: 4px;
-}
-
-.cell-status,
-.cell-mistakes,
-.cell-hints {
-  min-height: 1.4em;
-  margin: 4px 0 0;
+  line-height: 1.2;
 }
 
 .hint-button {
   width: 100%;
   min-height: 42px;
-  margin-top: 8px;
+  margin: 0;
   color: var(--green-dark);
   background: #e6f2ec;
   border: 1px solid #c8ded2;
@@ -471,9 +544,80 @@ button {
   opacity: 0.48;
 }
 
+.erase-button {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  background: #ffffffd9;
+  border: 1px solid #dfe7e2;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #20302b1a;
+}
+
+.erase-button:hover,
+.erase-button:focus-visible {
+  color: var(--green-dark);
+  background: white;
+  border-color: #c8ded2;
+}
+
+.erase-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.hint-controls {
+  display: grid;
+  grid-template-columns: repeat(var(--character-count), minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px auto 0;
+}
+
+.single-hint-controls,
+.single-skip-action-row {
+  width: min(100%, 320px);
+}
+
+.multi-hint-controls,
+.multi-skip-action-row {
+  width: min(100%, 620px);
+}
+
+.skip-action-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: 2px auto 0;
+}
+
+.skip-action {
+  padding: 6px 2px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  font-size: 0.82rem;
+  opacity: 0.58;
+}
+
+.skip-action:hover,
+.skip-action:focus-visible {
+  opacity: 1;
+}
+
 .hanzi-writer-target {
   position: relative;
-  width: 280px;
+  width: 260px;
   max-width: 100%;
   margin: 0 auto;
   aspect-ratio: 1;
@@ -576,8 +720,7 @@ button {
   margin: 14px auto 0;
 }
 
-.canvas-actions .primary-button,
-.canvas-actions .secondary-button {
+.canvas-actions .primary-button {
   min-width: 112px;
 }
 
@@ -594,13 +737,6 @@ button {
 .result-title {
   margin-bottom: 3px;
   font-weight: 750;
-}
-
-.character-results {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 0;
-  padding-left: 22px;
 }
 
 .review-heading {
