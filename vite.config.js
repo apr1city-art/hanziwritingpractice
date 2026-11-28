@@ -1,5 +1,5 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vite'
 
 export default defineConfig({
-  base: '/hanziwritingpractice/',
-});
+  base: process.env.GITHUB_ACTIONS ? '/hanziwritingpractice/' : '/'
+})
