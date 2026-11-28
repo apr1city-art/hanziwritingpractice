@@ -1,6 +1,7 @@
 export const defaultOptions = {
   order: "sequential",
   questionCount: 10,
+  starredOnly: false,
 };
 
 export const initialState = {

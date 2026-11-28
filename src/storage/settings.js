@@ -2,6 +2,7 @@ import { defaultOptions } from "../state.js";
 
 const SETTINGS_KEY = "hanzi-notebook-settings-v1";
 const PROGRESS_KEY = "hanzi-notebook-progress-v1";
+const STARRED_WORDS_KEY = "hanzi-notebook-starred-words-v1";
 
 function readJson(key, fallback) {
   try {
@@ -23,6 +24,45 @@ export function loadSettings() {
 
 export function saveSettings(options) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(options));
+}
+
+function loadStarredWordMap() {
+  const saved = readJson(STARRED_WORDS_KEY, {});
+  return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+}
+
+export function getStarredWordKey(word) {
+  return JSON.stringify([word.hanzi, word.pinyin, word.meaning]);
+}
+
+export function loadStarredWordKeys(setId) {
+  const keys = loadStarredWordMap()[setId];
+  return Array.isArray(keys) ? keys.filter((key) => typeof key === "string") : [];
+}
+
+export function getStarredWords(setId, words) {
+  const starredKeys = new Set(loadStarredWordKeys(setId));
+  return words.filter((word) => starredKeys.has(getStarredWordKey(word)));
+}
+
+export function toggleStarredWord(setId, word) {
+  const starredWordMap = loadStarredWordMap();
+  const savedKeys = starredWordMap[setId];
+  const starredKeys = new Set(
+    Array.isArray(savedKeys) ? savedKeys.filter((key) => typeof key === "string") : [],
+  );
+  const key = getStarredWordKey(word);
+  const isStarred = !starredKeys.has(key);
+
+  if (isStarred) {
+    starredKeys.add(key);
+  } else {
+    starredKeys.delete(key);
+  }
+
+  starredWordMap[setId] = [...starredKeys];
+  localStorage.setItem(STARRED_WORDS_KEY, JSON.stringify(starredWordMap));
+  return isStarred;
 }
 
 export function loadProgress() {

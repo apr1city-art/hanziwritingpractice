@@ -8,7 +8,16 @@ import {
   saveHiddenSetIds,
   saveImportedSet,
 } from "./storage/imported-sets.js";
-import { loadProgress, loadSettings, recordSession, saveSettings } from "./storage/settings.js";
+import {
+  getStarredWordKey,
+  getStarredWords,
+  loadProgress,
+  loadSettings,
+  loadStarredWordKeys,
+  recordSession,
+  saveSettings,
+  toggleStarredWord,
+} from "./storage/settings.js";
 
 const COMPLETION_TOAST_DURATION = 800;
 
@@ -165,6 +174,9 @@ function optionsScreen(state, availableSets) {
   const set = selectedSet(state, availableSets);
   if (!set) return homeScreen(availableSets, null);
   const options = state.options;
+  const starredCount = getStarredWords(set.id, set.words).length;
+  const starredOnly = Boolean(options.starredOnly && starredCount > 0);
+  const availableCount = starredOnly ? starredCount : set.words.length;
 
   return `
     <section class="screen narrow-screen">
@@ -172,7 +184,7 @@ function optionsScreen(state, availableSets) {
       <header class="page-heading compact-heading">
         <p class="eyebrow">START OPTIONS</p>
         <h1>${escapeHtml(set.title)}</h1>
-        <p class="muted">${set.words.length}語から出題します。</p>
+        <p class="muted" id="question-availability">${availableCount}語から出題します。</p>
       </header>
       <form class="options-form" id="options-form">
         <label class="field">
@@ -183,8 +195,12 @@ function optionsScreen(state, availableSets) {
           </select>
         </label>
         <label class="field">
-          <span>出題数 <small>最大 ${set.words.length} 問</small></span>
-          <input name="questionCount" type="number" min="1" max="${set.words.length}" value="${Math.min(options.questionCount, set.words.length)}" />
+          <span>出題数 <small id="question-count-max">最大 ${availableCount} 問</small></span>
+          <input name="questionCount" type="number" min="1" max="${availableCount}" value="${Math.min(options.questionCount, availableCount)}" />
+        </label>
+        <label class="starred-only-option ${starredCount === 0 ? "is-disabled" : ""}">
+          <input name="starredOnly" type="checkbox" ${starredOnly ? "checked" : ""} ${starredCount === 0 ? "disabled" : ""} />
+          <span>スターした語のみ <small>${starredCount}語</small></span>
         </label>
         <p class="form-error" id="options-error" role="alert"></p>
         <button class="primary-button full-button" type="button" data-action="start-session">練習を始める</button>
@@ -282,8 +298,11 @@ function practiceScreen(state, availableSets) {
   `;
 }
 
-function reviewScreen(state) {
+function reviewScreen(state, bookmarkError) {
   const answers = state.session?.answers ?? [];
+  const starredWordKeys = new Set(
+    state.session ? loadStarredWordKeys(state.session.setId) : [],
+  );
   const reviewTargets = answers.filter((answer) => answer.totalMistakes > 0 || answer.hintCount > 0);
   const totalMistakes = answers.reduce((sum, answer) => sum + answer.totalMistakes, 0);
   const totalHints = answers.reduce((sum, answer) => sum + answer.hintCount, 0);
@@ -299,18 +318,35 @@ function reviewScreen(state) {
       ${answers.length === 0
         ? `<p class="empty-state">今回は回答がありませんでした。</p>`
         : `<div class="review-list">
-            ${answers.map((answer, index) => `
-              <article class="review-item">
-                <span class="review-mark">${index + 1}</span>
-                <div>
-                  <strong class="review-hanzi">${escapeHtml(answer.question.hanzi)}</strong>
-                  <span class="review-detail">ミス ${answer.totalMistakes}回 · ヒント ${answer.hintCount}回</span>
-                </div>
-              </article>
-            `).join("")}
+            ${answers.map((answer, index) => {
+              const isStarred = starredWordKeys.has(getStarredWordKey(answer.question));
+              const starAction = isStarred ? "スターを外す" : "スターを付ける";
+              return `
+                <article class="review-item">
+                  <span class="review-mark">${index + 1}</span>
+                  <div>
+                    <strong class="review-hanzi">${escapeHtml(answer.question.hanzi)}</strong>
+                    <span class="review-detail">ミス ${answer.totalMistakes}回 · ヒント ${answer.hintCount}回</span>
+                  </div>
+                  <button
+                    class="star-toggle ${isStarred ? "is-starred" : ""}"
+                    data-action="toggle-star"
+                    data-answer-index="${index}"
+                    aria-label="${starAction}: ${escapeHtml(answer.question.hanzi)}"
+                    aria-pressed="${isStarred}"
+                    title="${starAction}"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="m12 3 2.76 5.59 6.17.9-4.47 4.36 1.06 6.15L12 17.1l-5.52 2.9 1.06-6.15-4.47-4.36 6.17-.9L12 3Z" />
+                    </svg>
+                  </button>
+                </article>
+              `;
+            }).join("")}
           </div>`
       }
       ${state.storageError ? `<p class="error-message storage-error" role="alert">${escapeHtml(state.storageError)}</p>` : ""}
+      ${bookmarkError ? `<p class="error-message storage-error" role="alert">${escapeHtml(bookmarkError)}</p>` : ""}
       <div class="review-actions">
         <button class="primary-button" data-action="retry-missed" ${reviewTargets.length === 0 ? "disabled" : ""}>ミス・ヒントのあった問題を再練習 (${reviewTargets.length})</button>
         <button class="secondary-button" data-action="home">セット選択へ戻る</button>
@@ -327,6 +363,7 @@ function screenMarkup(
   importFormError,
   confirmDeleteSet,
   deleteError,
+  bookmarkError,
 ) {
   switch (state.screen) {
     case "import":
@@ -336,7 +373,7 @@ function screenMarkup(
     case "practice":
       return practiceScreen(state, availableSets);
     case "review":
-      return reviewScreen(state);
+      return reviewScreen(state, bookmarkError);
     default:
       return homeScreen(availableSets, importFeedback, confirmDeleteSet, deleteError);
   }
@@ -352,6 +389,7 @@ export function startApp(root) {
   let importFormError = null;
   let confirmDeleteSet = null;
   let deleteError = null;
+  let bookmarkError = null;
   const setLoadErrors = [];
   try {
     importedSets = loadImportedSets();
@@ -406,6 +444,7 @@ export function startApp(root) {
       importFormError,
       confirmDeleteSet,
       deleteError,
+      bookmarkError,
     );
     if (confirmDeleteSet) {
       root.querySelector(".delete-cancel-button")?.focus({ preventScroll: true });
@@ -547,12 +586,38 @@ export function startApp(root) {
     }
   }
 
+  function updateQuestionLimit() {
+    const form = root.querySelector("#options-form");
+    const set = selectedSet(state, getAvailableSets());
+    if (!form || !set) return;
+
+    const starredOnly = form.elements.namedItem("starredOnly").checked;
+    const availableCount = starredOnly
+      ? getStarredWords(set.id, set.words).length
+      : set.words.length;
+    const questionCount = form.elements.namedItem("questionCount");
+    questionCount.max = String(Math.max(availableCount, 1));
+    if (Number(questionCount.value) > availableCount) {
+      questionCount.value = String(availableCount);
+    }
+
+    root.querySelector("#question-count-max").textContent = `最大 ${availableCount} 問`;
+    root.querySelector("#question-availability").textContent = `${availableCount}語から出題します。`;
+  }
+
   function updateOptionsFromForm() {
     const form = root.querySelector("#options-form");
     if (!form) return;
 
     const set = selectedSet(state, getAvailableSets());
     const data = new FormData(form);
+    const starredOnly = data.get("starredOnly") === "on";
+    const words = starredOnly ? getStarredWords(set.id, set.words) : set.words;
+    if (words.length === 0) {
+      root.querySelector("#options-error").textContent = "スターした語がありません。レビュー画面でスターを付けてください。";
+      return false;
+    }
+
     const questionCount = Number(data.get("questionCount"));
     if (!Number.isInteger(questionCount) || questionCount < 1) {
       root.querySelector("#options-error").textContent = "出題数は1以上の整数にしてください。";
@@ -561,7 +626,8 @@ export function startApp(root) {
 
     const options = {
       order: data.get("order"),
-      questionCount: Math.min(questionCount, set.words.length),
+      questionCount: Math.min(questionCount, words.length),
+      starredOnly,
     };
 
     try {
@@ -685,7 +751,10 @@ export function startApp(root) {
       return;
     }
 
-    if (event.target.closest("#options-form")) updateOptionsFromForm();
+    if (event.target.closest("#options-form")) {
+      if (event.target.name === "starredOnly") updateQuestionLimit();
+      updateOptionsFromForm();
+    }
   });
 
   root.addEventListener("submit", (event) => {
@@ -715,6 +784,7 @@ export function startApp(root) {
         dispatch({ type: "SELECT_SET", setId: button.dataset.setId });
         break;
       case "home":
+        bookmarkError = null;
         dispatch({ type: "GO_HOME" });
         break;
       case "choose-import":
@@ -747,9 +817,13 @@ export function startApp(root) {
       case "start-session": {
         if (!updateOptionsFromForm()) return;
         const set = selectedSet(state, getAvailableSets());
+        const words = state.options.starredOnly
+          ? getStarredWords(set.id, set.words)
+          : set.words;
+        bookmarkError = null;
         dispatch({
           type: "START_SESSION",
-          session: createSession(set.id, set.words, state.options),
+          session: createSession(set.id, words, state.options),
         });
         break;
       }
@@ -759,6 +833,21 @@ export function startApp(root) {
       case "hint": {
         const cellIndex = Number(button.dataset.cellIndex);
         if (Number.isInteger(cellIndex)) await quizHintHandlers[cellIndex]?.();
+        break;
+      }
+      case "toggle-star": {
+        const answerIndex = Number(button.dataset.answerIndex);
+        const answer = state.session?.answers[answerIndex];
+        if (!Number.isInteger(answerIndex) || !answer) break;
+
+        try {
+          toggleStarredWord(state.session.setId, answer.question);
+          bookmarkError = null;
+        } catch (error) {
+          console.error("スター状態を保存できませんでした", error);
+          bookmarkError = "スター状態を保存できませんでした。";
+        }
+        render();
         break;
       }
       case "skip":
